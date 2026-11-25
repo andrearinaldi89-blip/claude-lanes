@@ -1,6 +1,6 @@
 ---
 name: lanes
-description: The method's lanes (development, corrections, and any others): clones, merges to main, close-out cleanup, the end-to-end lock, migrations, release, push, and the names of branches, bench folders and Docker projects. Load it when you open, close or clean up a job.
+description: The method's lanes (development, corrections, urgent fixes, and any others): clones, merges to main, close-out cleanup, the end-to-end lock, migrations, release, push, and the names of branches, bench folders and Docker projects. Load it when you open, close or clean up a job.
 ---
 
 # Lanes
@@ -12,7 +12,8 @@ In this file `<main>` is the project's main folder (`root` in `.claude/metodo.js
 Coding work runs on lanes, which can run at the same time. Which lanes a project has is set by `lanes` in `metodo.json`. A typical setup:
 - **development**: the checkpoints of the block document, one at a time, with the full review;
 - **corrections**: defects, one at a time, from `docs/corrections.md`, with a lighter review and the log saying whether that is enough;
-- optionally a third lane for work that must not touch the product (a demo, say): no migrations and no changes to the application code.
+- optionally a third lane for work that must not touch the product (a demo, say): no migrations and no changes to the application code;
+- optionally an **urgent** lane: a blocking defect in production, when the other lanes are busy or `main` carries unreleased work. How, in «Urgent fixes», below.
 
 A project with a single lane sends everything through it, one job at a time and never together: it is the lane that has several prefixes in `branches`.
 
@@ -23,13 +24,25 @@ The rules that keep them apart:
 - **Only one end-to-end run at a time**, for everybody: the lanes' sessions, the reviewer, CI if it runs on the same machine, and the cleanup queue. Take `<lock>` with `lockf -k` (on macOS; `flock` on Linux), and two runs from different copies queue up by themselves. A script that takes the lock itself is not run under another `lockf` on the same file: the child waits for the parent, and everything stops.
 - **Migrations only in development.** A correction or a side-lane checkpoint that asks to change the schema becomes a development checkpoint.
 - **Documents**: each lane writes its own section; the status lines at the top of `CLAUDE.md`, `ROADMAP.md` and the block document are updated only by the reviewer, at close-out.
-- **A release** starts from `main` with green runs, and the owner confirms each one. The commands that go to production, where the project lists them (`release` in `metodo.json`), the guard lets start only from the main folder on `main`, and still asks for confirmation.
+- **A release** starts from `main` with green runs, and the owner confirms each one; an urgent fix starts from its own branch («Urgent fixes»). The commands that go to production, where the project lists them (`release` in `metodo.json`), the guard lets start only from the main folder on `main`, and still asks for confirmation.
 - **Push at close-out, one per closed thing, as little as possible.** `main` is pushed to `origin` when a checkpoint or a correction is closed, not at every commit, and several closings close together go in one push. CI minutes are finite, and a push for habit burns them; a docs-only push may not trigger CI, but it is still a push.
 - **The state of the lanes** is shown by the plugin's lanes mod. In a project's sessions it is a line above the prompt; in every chat there is `/lanes-status`, which writes it in the chat and on the desktop opens the panel: with no arguments it names the session's project, or all the ones seen if the chat is not in a project, and `/lanes-status acme` names the one given. On Remote Control none of this is visible: there you ask Claude «lanes?», and it reads the state with the mod's tool (`mcp__metodo__status`) and reports it in the answer. Branch and commit of the clones, pushes pending, the commands running in every coding session and every reviewer, background ones included, and the end-to-end runs, who holds the lock and who queues, it reads by itself: a reviewer is recognized by the id the app puts in its process environment. A coding session's activity and the last message between sessions are noted by the mod itself in `<bench>/state/<lane>.json`, and that of any other session of the project in `state/reviews/<id>.json`: a session is the reviewer of the lane of its latest thing, a message from or to its coding session or a job started (`jobs` in `metodo.json`), and it shows under the lane. For every lane with an open branch it also says the job, from the first line of its prompt in the bench (the checkpoint title; without one, the section title in the document the prompt names), and who holds it, architecture (the reviewer) or development (the coding session): whichever is moving, or, if both are idle, the one the last message went to. Sessions do not have to do anything.
 
 ### In the cloud
 
 In the cloud (claude.ai/code) every session has its own container: there is no main folder with its clones, and no shared bench. A lane is then its branches: the reviewer creates the job's branch from the latest `main` and pushes it, one coding session per job works on it in its own container and pushes it, the reviewer takes the work with `git fetch origin <branch>`, merges to `main` and, with the owner's ok, pushes `main`. The prompt and clarifications files go on the job's branch, in `<handoffs>/<lane>/<job>/` (`docs.handoffs` in `metodo.json`, default `docs/handoffs`), and reach `main` with the merge. The close-out cleanup is the same script, `<plugin>/scripts/cleanup.sh`, run by the reviewer from its own checkout after the merge: it recognizes the cloud by itself. It finds the closed jobs on origin (lane branches merged into `main` with commits of their own: so the reviewer merges a job with `--no-ff`, or the branch looks just created and stays), deletes their local copies and, in the reviewer's container, the bench copies and the Docker things of those jobs. It does not push: it writes the one command that deletes the closed branches on origin, together with `main` if `main` is ahead (`git push origin main :dev/cp18`), and the reviewer runs it with the owner's ok, which the guard asks for. The coding session's container goes with the archive. The release starts from `main`, with the owner's confirmation. The state of the lanes, in the reviewer's session, comes from the branches on origin and from what the guard notes of the messages (`metodo:handoffs`, «To archive»). How the sessions are opened, messaged and archived is in `metodo:handoffs`, «In the cloud».
+
+### Urgent fixes
+
+A blocking defect in production does not wait for the work in progress, and does not drag it along.
+
+- **When.** The defect is blocking and the owner says go. If `main` is what is in production and the corrections lane is free, it is a correction like any other, ahead of all the others.
+- **Where it starts.** The branch, `urgent/C-n`, is cut from the commit in production, not from `main`. That commit is the `production` tag, which whoever releases moves at every release. The clone is the urgent lane's, and it always stays free: no other job goes in it. The defect is logged with the other corrections.
+- **Only what is needed.** No migrations and nothing else inside, not even a correction that is ready, unless the owner asks for it. If it needs a migration, it is not an urgent fix: the reviewer stops and calls the owner.
+- **Its runs go first.** Whoever holds the lock finishes the run in progress, then it is the urgent fix's turn. Only the owner stops a run or a lane.
+- **The urgent reviewer tells the other lanes' reviewers, for their information**, with a message between sessions: one at opening, with what is being fixed and which files it touches, and one at close-out, with the commit to merge. It informs and does not order: whoever receives it does not stop because of it, but knows why the lock is taken and which files are moving.
+- **The release.** What is released is `release/<date>`, cut from the same commit, with only the urgent branch on top. With the owner's go, that branch is pushed, and `main` is not. CI runs in full, on the branch. The owner confirms the release. The server follows the branch until `main` can be released.
+- **Right after the release**, the reviewer merges the fix into `main` and tells the lanes with open branches, which merge it before their delivery; moves the `production` tag, writes the date in the log, and closes out as for any job. An urgent fix that is released but not merged into `main` comes back as a bug at the next release.
 
 ### Names
 
