@@ -272,7 +272,7 @@ if [ $CLOUD -eq 1 ]; then
 fi
 delete_merged "$MAIN" main
 
-for clone in "${CLONES[@]}"; do
+for clone in ${CLONES[@]+"${CLONES[@]}"}; do
   [ -d "$clone/.git" ] || { echo "$clone: not there, skipping"; continue; }
   echo "$clone"
   if [ -n "$(git -C "$clone" status --short)" ]; then
@@ -334,7 +334,7 @@ if [ $CLOUD -eq 1 ]; then
 fi
 
 echo "Branches left:"
-for d in "$MAIN" "${CLONES[@]}"; do
+for d in "$MAIN" ${CLONES[@]+"${CLONES[@]}"}; do
   if [ -d "$d/.git" ]; then echo "  $(basename "$d"): $(git -C "$d" branch --format='%(refname:short)' | tr '\n' ' ')"; fi
 done
 
